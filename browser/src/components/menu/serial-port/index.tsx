@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { MenuTooltip } from '../menu-tooltip';
 import { device } from '@/libs/device';
+import * as storage from '@/libs/storage';
 
 export const SerialPort = () => {
   const { t } = useTranslation();
@@ -18,6 +19,9 @@ export const SerialPort = () => {
         filters: [{ usbVendorId: 0x1a86, usbProductId: 0x7523 }] // CH340
       });
       await device.serialPort.init({ port });
+
+      const info = port.getInfo();
+      storage.setSerialPort(info.usbVendorId, info.usbProductId);
     } finally {
       setIsLoading(false);
     }

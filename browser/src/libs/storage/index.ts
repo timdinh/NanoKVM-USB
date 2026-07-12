@@ -12,6 +12,7 @@ const MOUSE_MODE_KEY = 'nanokvm-usb-mouse-mode';
 const MOUSE_SCROLL_DIRECTION_KEY = 'nanokvm-usb-mouse-scroll-direction';
 const MOUSE_SCROLL_INTERVAL_KEY = 'nanokvm-usb-mouse-scroll-interval';
 const MOUSE_JIGGLER_MODE_KEY = 'nanokvm-usb-mouse-jiggler-mode';
+const SERIAL_PORT_KEY = 'nanokvm-usb-serial-port';
 const KEYBOARD_SHORTCUT_KEY = 'nanokvm-usb-keyboard-shortcut';
 const TARGET_KEYBOARD_LAYOUT_KEY = 'nanokvm-usb-target-keyboard-layout';
 const PASTE_SPEED_KEY = 'nanokvm-usb-paste-speed';
@@ -190,4 +191,27 @@ export function getShowTooltips(): boolean {
 
 export function setShowTooltips(show: boolean): void {
   localStorage.setItem(SHOW_TOOLTIPS_KEY, show ? 'true' : 'false');
+}
+
+export type SerialPortInfo = {
+  vendorId?: number;
+  productId?: number;
+};
+
+export function getSerialPort(): SerialPortInfo | null {
+  const data = localStorage.getItem(SERIAL_PORT_KEY);
+  if (!data) return null;
+  try {
+    return window.JSON.parse(data) as SerialPortInfo;
+  } catch {
+    return null;
+  }
+}
+
+export function setSerialPort(vendorId?: number, productId?: number): void {
+  localStorage.setItem(SERIAL_PORT_KEY, window.JSON.stringify({ vendorId, productId }));
+}
+
+export function removeSerialPort(): void {
+  localStorage.removeItem(SERIAL_PORT_KEY);
 }
