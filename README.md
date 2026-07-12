@@ -64,6 +64,13 @@ Download the appropriate package for your operating system and install it.
 > `sudo usermod -a -G dialout $USER`
 > #### Arch
 > `sudo usermod -a -G uucp $USER`
+
+### Native macOS Version
+
+macOS users also have a lightweight, single-binary native app in [`macos/`](https://github.com/sipeed/NanoKVM-USB/tree/main/macos) as an alternative to the Electron desktop build.
+
+See [COMPARISON.md](COMPARISON.md) for a feature-by-feature comparison of the Electron Desktop and Native macOS apps to help you choose.
+
 ## Where to Buy
 
 * [AliExpress Store]() (To be released)
