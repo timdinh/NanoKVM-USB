@@ -688,13 +688,28 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         } else { print("Failed to open " + port) }
     }
 
-    func formatScore(_ format: AVCaptureDevice.Format) -> Int {
+    // Within a single resolution, prefer the sharpest format that is still smooth.
+    // Uncompressed (NV12/YUY2) only wins when it can also sustain a usable fps —
+    // on USB 2.0 uncompressed 1080p is often single-digit fps, in which case MJPEG
+    // is the better default. The user can still override via the video menu.
+    func formatQualityRank(_ format: AVCaptureDevice.Format) -> Int {
         let sub = CMFormatDescriptionGetMediaSubType(format.formatDescription)
-        switch sub {
-        case 0x34323076: return 4                                      // 420v (NV12) — raw, zero decode
-        case 0x6A706567, 0x646D6231, 0x61766331, 0x68766331: return 3 // jpeg, dmb1, avc1, hvc1
-        case 0x79757673: return 2                                      // yuvs (YUV422)
-        default: return 0
+        let maxFPS = format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0
+        let uncompressed = (sub == 0x34323076 || sub == 0x79757673) // 420v (NV12), yuvs (YUY2)
+        let compressed = (sub == 0x6A706567 || sub == 0x646D6231 ||
+                          sub == 0x61766331 || sub == 0x68766331)   // jpeg, dmb1, avc1, hvc1
+        if uncompressed && maxFPS >= 24 { return 3 } // sharp and smooth
+        if compressed { return 2 }                   // smooth, compressed
+        if uncompressed { return 1 }                 // sharp but choppy
+        return 0
+    }
+
+    func codecLabel(_ format: AVCaptureDevice.Format) -> String {
+        switch CMFormatDescriptionGetMediaSubType(format.formatDescription) {
+        case 0x34323076: return "NV12"
+        case 0x79757673: return "YUY2"
+        case 0x6A706567: return "MJPEG"
+        default: return fourCC(format)
         }
     }
 
@@ -708,8 +723,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         } catch { print("Failed to set format: \(error)"); return }
         videoW = Int(dims.width); videoH = Int(dims.height)
         if save {
+            let sub = CMFormatDescriptionGetMediaSubType(format.formatDescription)
             UserDefaults.standard.set(videoW, forKey: "videoW")
             UserDefaults.standard.set(videoH, forKey: "videoH")
+            UserDefaults.standard.set(Int(sub), forKey: "videoCodec")
         }
         window?.contentAspectRatio = NSSize(width: videoW, height: videoH)
         let fps = Int(format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0)
@@ -719,17 +736,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func selectInitialFormat(for device: AVCaptureDevice) {
         let savedW = UserDefaults.standard.integer(forKey: "videoW")
         let savedH = UserDefaults.standard.integer(forKey: "videoH")
+        let savedCodec = UserDefaults.standard.object(forKey: "videoCodec") as? Int
 
-        // Try to restore saved resolution
+        // Try to restore the saved resolution + codec. If the exact codec is gone,
+        // fall back to the best-quality format at that resolution.
         if savedW > 0 && savedH > 0 {
             var bestMatch: AVCaptureDevice.Format?
-            var bestScore = -1
+            var bestRank = -1
             for format in device.formats {
                 let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
                 let maxFPS = format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0
                 guard maxFPS >= 5, Int(dims.width) == savedW, Int(dims.height) == savedH else { continue }
-                let score = formatScore(format)
-                if score > bestScore { bestScore = score; bestMatch = format }
+                let sub = Int(CMFormatDescriptionGetMediaSubType(format.formatDescription))
+                if let savedCodec, sub == savedCodec {
+                    applyFormat(format, to: device, save: false)
+                    return
+                }
+                let rank = formatQualityRank(format)
+                if rank > bestRank { bestRank = rank; bestMatch = format }
             }
             if let match = bestMatch {
                 applyFormat(match, to: device, save: false)
@@ -737,18 +761,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
             }
         }
 
-        // Fallback: highest resolution with best pixel format
+        // Fallback: highest resolution first, then best-quality format at it.
         var bestFormat: AVCaptureDevice.Format?
         var bestPixels: Int32 = 0
-        var bestScore = -1
+        var bestRank = -1
         for format in device.formats {
             let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
             let maxFPS = format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0
             guard maxFPS >= 5 else { continue }
             let pixels = dims.width * dims.height
-            let score = formatScore(format)
-            if score > bestScore || (score == bestScore && pixels > bestPixels) {
-                bestPixels = pixels; bestFormat = format; bestScore = score
+            let rank = formatQualityRank(format)
+            if pixels > bestPixels || (pixels == bestPixels && rank > bestRank) {
+                bestPixels = pixels; bestFormat = format; bestRank = rank
             }
         }
         guard let chosen = bestFormat else { return }
@@ -1226,27 +1250,39 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate,
         }
         guard let device = currentDevice else { return }
         menu.addItem(.separator())
-        var bestForRes: [String: AVCaptureDevice.Format] = [:]
+        // One entry per (resolution, codec), keeping the highest-fps format for each.
+        var bestForResCodec: [String: AVCaptureDevice.Format] = [:]
         for format in device.formats {
             let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            let key = "\(dims.width)x\(dims.height)"
-            let has5fps = format.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= 5 }
-            guard has5fps else { continue }
-            if let existing = bestForRes[key] {
-                if formatScore(format) > formatScore(existing) { bestForRes[key] = format }
-            } else { bestForRes[key] = format }
+            let sub = CMFormatDescriptionGetMediaSubType(format.formatDescription)
+            let maxFPS = format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0
+            guard maxFPS >= 5 else { continue }
+            let key = "\(dims.width)x\(dims.height)x\(sub)"
+            if let existing = bestForResCodec[key] {
+                let exFPS = existing.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0
+                if maxFPS > exFPS { bestForResCodec[key] = format }
+            } else { bestForResCodec[key] = format }
         }
         var entries: [(w: Int32, h: Int32, format: AVCaptureDevice.Format)] = []
-        for (_, format) in bestForRes {
+        for (_, format) in bestForResCodec {
             let dims = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
             entries.append((dims.width, dims.height, format))
         }
-        entries.sort { ($0.w * $0.h) > ($1.w * $1.h) }
+        // Highest resolution first, then best-quality codec within a resolution.
+        entries.sort {
+            let p0 = $0.w * $0.h, p1 = $1.w * $1.h
+            if p0 != p1 { return p0 > p1 }
+            return formatQualityRank($0.format) > formatQualityRank($1.format)
+        }
         let activeDims = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
+        let activeSub = CMFormatDescriptionGetMediaSubType(device.activeFormat.formatDescription)
         for entry in entries {
             let maxFPS = Int(entry.format.videoSupportedFrameRateRanges.map { $0.maxFrameRate }.max() ?? 0)
-            menuItem(menu, "\(entry.w)\u{00D7}\(entry.h)  \(maxFPS)fps", #selector(formatSelected(_:)),
-                     checked: entry.w == activeDims.width && entry.h == activeDims.height, obj: entry.format)
+            let sub = CMFormatDescriptionGetMediaSubType(entry.format.formatDescription)
+            menuItem(menu, "\(entry.w)\u{00D7}\(entry.h)  \(maxFPS)fps  \(codecLabel(entry.format))",
+                     #selector(formatSelected(_:)),
+                     checked: entry.w == activeDims.width && entry.h == activeDims.height && sub == activeSub,
+                     obj: entry.format)
         }
         menu.addItem(.separator())
         submenu(menu, "Background refresh") { sub in
