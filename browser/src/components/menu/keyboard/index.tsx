@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Popover } from 'antd';
 import { KeyboardIcon } from 'lucide-react';
 
+import { LoginHelper } from './login-helper.tsx';
 import { Paste } from './paste.tsx';
 import { PasteWithDialog } from './paste-dialog.tsx';
 import { Shortcuts } from './shortcuts';
@@ -14,6 +15,7 @@ export const Keyboard = () => {
     <div className="flex flex-col space-y-0.5">
       <Paste />
       <PasteWithDialog />
+      <LoginHelper />
       <VirtualKeyboard />
       <Shortcuts />
     </div>
