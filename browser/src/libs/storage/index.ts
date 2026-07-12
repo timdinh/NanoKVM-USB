@@ -15,6 +15,7 @@ const MOUSE_JIGGLER_MODE_KEY = 'nanokvm-usb-mouse-jiggler-mode';
 const KEYBOARD_SHORTCUT_KEY = 'nanokvm-usb-keyboard-shortcut';
 const TARGET_KEYBOARD_LAYOUT_KEY = 'nanokvm-usb-target-keyboard-layout';
 const PASTE_SPEED_KEY = 'nanokvm-usb-paste-speed';
+const SHOW_TOOLTIPS_KEY = 'nanokvm-usb-show-tooltips';
 
 export function getLanguage() {
   return localStorage.getItem(LANGUAGE_KEY);
@@ -180,4 +181,13 @@ export function getPasteSpeed(): number {
 
 export function setPasteSpeed(speed: number): void {
   localStorage.setItem(PASTE_SPEED_KEY, String(speed));
+}
+
+export function getShowTooltips(): boolean {
+  const value = localStorage.getItem(SHOW_TOOLTIPS_KEY);
+  return value !== 'false'; // Default to true
+}
+
+export function setShowTooltips(show: boolean): void {
+  localStorage.setItem(SHOW_TOOLTIPS_KEY, show ? 'true' : 'false');
 }

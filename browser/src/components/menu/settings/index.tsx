@@ -2,9 +2,11 @@ import { Divider, Popover } from 'antd';
 import { BookIcon, DownloadIcon, SettingsIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { MenuTooltip } from '../menu-tooltip';
 import { KeyboardLayout } from './keyboard-layout';
 import { Language } from './language.tsx';
 import { PasteSpeedSetting } from './paste-speed';
+import { TooltipsSetting } from './tooltips';
 
 export const Settings = () => {
   const { t } = useTranslation();
@@ -18,6 +20,7 @@ export const Settings = () => {
       <Language />
       <KeyboardLayout />
       <PasteSpeedSetting />
+      <TooltipsSetting />
 
       <Divider style={{ margin: '5px 0 5px 0' }} />
 
@@ -40,10 +43,12 @@ export const Settings = () => {
   );
 
   return (
-    <Popover content={content} placement="bottomLeft" trigger="click" arrow={false}>
-      <div className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded text-neutral-300 hover:bg-neutral-700/50 hover:text-white">
-        <SettingsIcon size={18} />
-      </div>
-    </Popover>
+    <MenuTooltip title={t('menu.settings', 'Settings')}>
+      <Popover content={content} placement="bottomLeft" trigger="click" arrow={false}>
+        <div className="flex h-[28px] w-[28px] cursor-pointer items-center justify-center rounded text-neutral-300 hover:bg-neutral-700/50 hover:text-white">
+          <SettingsIcon size={18} />
+        </div>
+      </Popover>
+    </MenuTooltip>
   );
 };
