@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { electronApp, is, optimizer } from '@electron-toolkit/utils'
+import { electronApp, is } from '@electron-toolkit/utils'
 import { app, BrowserWindow, session, shell } from 'electron'
 import log from 'electron-log/main'
 
@@ -88,7 +88,7 @@ function loadMouseHook(): MouseHook | null {
   if (process.platform !== 'darwin') return null
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require(resourcePath('native', 'mouse_hook.node'))
   } catch (err) {
     console.error('Failed to load mouse hook native addon:', err)

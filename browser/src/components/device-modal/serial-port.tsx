@@ -37,7 +37,7 @@ export const SerialPort = ({ setErrMsg, onDisconnect }: SerialPortProps) => {
 
     try {
       const grantedPorts = await navigator.serial.getPorts();
-      const match = grantedPorts.find((port) => {
+      const match = grantedPorts.find((port: { getInfo: () => { usbVendorId?: number; usbProductId?: number } }) => {
         const info = port.getInfo();
         return (
           savedPort.vendorId != null &&
